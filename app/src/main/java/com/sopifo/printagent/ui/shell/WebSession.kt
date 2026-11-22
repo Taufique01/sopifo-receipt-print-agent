@@ -88,13 +88,20 @@ object WebSession {
     sealed interface LinkResult {
         data object Linked : LinkResult
         data class Failed(val message: String) : LinkResult
+        /** 2.1.23: the shop already prints on 3 devices; the seller picks one to replace (TC-597). */
+        data class Full(val devices: List<DeviceSlot>) : LinkResult
     }
 
-    /** Connects this phone to the signed-in seller's shop (no code, no confirm page). */
-    suspend fun linkDevice(c: AppContainer): LinkResult = withContext(Dispatchers.IO) {
+    /**
+     * Connects this phone to the signed-in seller's shop (no code, no confirm page). [replaceDeviceId]:
+     * the device the seller chose to replace when the shop already prints on 3.
+     */
+    suspend fun linkDevice(c: AppContainer, replaceDeviceId: String? = null): LinkResult = withContext(Dispatchers.IO) {
         try {
             val code = c.device.newConnectCode()
-            val body = JSONObject().put("request_id", code.requestId).put("poll_secret", code.secret).toString()
+            val body = JSONObject().put("request_id", code.requestId).put("poll_secret", code.secret)
+                .apply { if (replaceDeviceId != null) put("replace_device_id", replaceDeviceId) }
+                .toString()
             val request = Request.Builder()
                 .url("${base(c)}/api/app/link-device")
                 .header("Cookie", CookieManager.getInstance().getCookie(base(c)).orEmpty())
@@ -102,7 +109,12 @@ object WebSession {
                 .build()
             http.newCall(request).execute().use { res ->
                 if (!res.isSuccessful) {
-                    val error = runCatching { JSONObject(res.body?.string().orEmpty()).optString("error") }.getOrNull()
+                    val text = res.body?.string().orEmpty()
+                    DeviceLimit.parse(res.code, text)?.let { devices ->
+                        AppLog.i(TAG, "link-device: shop is full", "devices" to devices.size)
+                        return@withContext LinkResult.Full(devices)
+                    }
+                    val error = runCatching { JSONObject(text).optString("error") }.getOrNull()
                     AppLog.w(TAG, "link-device refused", null, "code" to res.code)
                     return@withContext LinkResult.Failed(error?.takeIf { it.isNotBlank() } ?: "HTTP ${res.code}")
                 }

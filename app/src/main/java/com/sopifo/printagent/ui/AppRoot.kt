@@ -164,6 +164,8 @@ fun AppRoot(
             onBack = { route = null },
             onDone = {
                 WebSession.rememberLogin(container)
+                // 2.1.23: logging in makes this phone print for the shop, even after an earlier Disconnect.
+                com.sopifo.printagent.ui.shell.AppSettings.get(container.appContext).setUserDisconnected(false)
                 route = null
                 loggedIn = true
             },

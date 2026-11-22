@@ -89,7 +89,8 @@ enum class QuickStart { PDF, PHOTO, TEXT }
 /** Label sizes the guide offers, drawn to scale (same names as the website's label size). */
 private val GUIDE_SIZES = listOf(QuickLabelSize.S3X2, QuickLabelSize.S2X3, QuickLabelSize.S2X3L, QuickLabelSize.S3X3, QuickLabelSize.S3X4)
 
-private val STEP_ORDER = listOf(SetupStep.LABEL, SetupStep.SIZE, SetupStep.TEST, SetupStep.RECEIPT, SetupStep.SERVICE)
+// 2.1.23: four steps; Print with Sopifo (other apps) is a card under them, opened with onFix(SERVICE).
+private val STEP_ORDER = SetupChecklist.STEPS
 
 /**
  * Printer setup (2.1.1). First time: a guide, one step per screen (printer → size & gap → test
@@ -209,6 +210,7 @@ fun PrinterSetupScreen(
                         onRunAgain = { guideStep = SetupStep.LABEL },
                         onOpenWeb = onOpenWeb,
                         phone = phone,
+                        otherAppsWorked = flags.printServiceUsed,
                     )
                 }
                 Spacer(Modifier.height(16.dp))
@@ -430,15 +432,15 @@ private fun StepReceipt(vm: PrintersViewModel, t: S, hasLabel: Boolean, current:
             Tile(AppIcons.Receipt, t.testInvoice, Modifier.weight(1f).testTag("guide_test_invoice")) { vm.printSample(PrintersViewModel.Sample.TEST_INVOICE) }
         }
         BigButton(t.next, "guide_receipt_next", onClick = onNext)
-    } else {
-        if (hasLabel) {
-            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                Button(onClick = { vm.useLabelPrinterForReceipts(chosenPaper) }, modifier = Modifier.weight(1f).height(52.dp).testTag("guide_same_printer")) { Text(t.samePrinter, fontWeight = FontWeight.Bold) }
-                FilledTonalButton(onClick = { other = true }, modifier = Modifier.weight(1f).height(52.dp).testTag("guide_other_printer")) { Text(t.otherPrinter, fontWeight = FontWeight.Bold) }
-            }
-        }
-        if (other) InlineFinder(vm, t, PrinterRole.RECEIPT, onChosen = { vm.setPaper(chosenPaper) })
     }
+    // Pick (or change, 2.1.23: Change used to show only the saved printer) the receipt printer.
+    if (hasLabel) {
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            Button(onClick = { other = false; vm.useLabelPrinterForReceipts(chosenPaper) }, modifier = Modifier.weight(1f).height(52.dp).testTag("guide_same_printer")) { Text(t.samePrinter, fontWeight = FontWeight.Bold) }
+            FilledTonalButton(onClick = { other = true }, modifier = Modifier.weight(1f).height(52.dp).testTag("guide_other_printer")) { Text(t.otherPrinter, fontWeight = FontWeight.Bold) }
+        }
+    }
+    if (other || (current != null && !hasLabel)) InlineFinder(vm, t, PrinterRole.RECEIPT, onChosen = { other = false; vm.setPaper(chosenPaper) })
     FilledTonalButton(onClick = onSkip, modifier = Modifier.testTag("guide_receipt_skip")) { Text("${t.skip} →") }
 }
 
@@ -510,6 +512,7 @@ private fun ChecklistView(
     onRunAgain: () -> Unit,
     onOpenWeb: ((String) -> Unit)?,
     phone: PhoneLink?,
+    otherAppsWorked: Boolean,
 ) {
     val titles = mapOf(
         SetupStep.LABEL to t.stepLabelTitle,
@@ -576,6 +579,22 @@ private fun ChecklistView(
                     FilledTonalButton(onClick = { onFix(step) }) { Text(t.change) }
                 }
             }
+        }
+    }
+    // Print with Sopifo from Pathao / Steadfast / Chrome: not a step any more, works once it's on.
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+        modifier = Modifier.fillMaxWidth().testTag(if (otherAppsWorked) "other_apps_on" else "other_apps_off"),
+    ) {
+        Row(Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(AppIcons.Truck, null, tint = if (otherAppsWorked) StatusGood else MaterialTheme.colorScheme.primary, modifier = Modifier.size(28.dp))
+            Column(Modifier.weight(1f)) {
+                Text(t.stepServiceTitle, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Black)
+                Text(if (otherAppsWorked) t.itWorked else t.otherAppsHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            }
+            if (otherAppsWorked) FilledTonalButton(onClick = { onFix(SetupStep.SERVICE) }) { Text(t.help) }
+            else Button(onClick = { onFix(SetupStep.SERVICE) }, modifier = Modifier.testTag("other_apps_turn_on")) { Text(t.turnOnPrintService, fontWeight = FontWeight.Bold) }
         }
     }
     BatteryCard(t)

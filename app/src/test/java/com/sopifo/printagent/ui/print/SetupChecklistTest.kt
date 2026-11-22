@@ -17,15 +17,16 @@ class SetupChecklistTest {
         assertEquals(StepState.MISSING, s[SetupStep.SIZE])
         assertEquals(StepState.MISSING, s[SetupStep.TEST])
         assertEquals(StepState.SKIPPED, s[SetupStep.RECEIPT])
-        // Print → Sopifo (other apps) is optional: green even before it was ever used.
-        assertEquals(StepState.DONE, s[SetupStep.SERVICE])
         assertEquals(SetupStep.LABEL, SetupChecklist.firstMissing(s))
     }
 
-    @Test fun printFromOtherAppsIsOptionalAndNeverRed() {
+    /** 2.1.23: Print → Sopifo from other apps is no longer a setup step (a card on Printers). */
+    @Test fun setupIsFourStepsWithoutPrintFromOtherApps() {
+        assertEquals(listOf(SetupStep.LABEL, SetupStep.SIZE, SetupStep.TEST, SetupStep.RECEIPT), SetupChecklist.STEPS)
         val f = SetupFlags(sizeConfirmed = true, testPrinted = true, printServiceUsed = false)
         val s = SetupChecklist.states(label, f)
-        assertEquals(StepState.DONE, s[SetupStep.SERVICE])
+        assertFalse(s.containsKey(SetupStep.SERVICE))
+        assertFalse(SetupChecklist.states(none, SetupFlags(labelSkipped = true)).containsKey(SetupStep.SERVICE))
         // Everything needed is done: nothing is left red.
         assertEquals(null, SetupChecklist.firstMissing(s))
     }
@@ -34,7 +35,8 @@ class SetupChecklistTest {
         val f = SetupFlags(sizeConfirmed = true, testPrinted = true, printServiceUsed = true, firstSetupDone = true)
         val s = SetupChecklist.states(label, f)
         assertFalse(SetupChecklist.anyMissing(s))
-        assertEquals(4, SetupChecklist.doneCount(s))
+        assertEquals(3, SetupChecklist.doneCount(s))
+        assertEquals(4, SetupChecklist.doneCount(SetupChecklist.states(label.copy(hasReceipt = true), f)))
         assertNull(SetupChecklist.firstMissing(s))
     }
 
@@ -52,7 +54,6 @@ class SetupChecklistTest {
         val f = SetupFlags(labelSkipped = true)
         val s = SetupChecklist.states(none, f)
         assertEquals(StepState.SKIPPED, s[SetupStep.LABEL])
-        assertEquals(StepState.SKIPPED, s[SetupStep.SERVICE])
         assertEquals(StepState.MISSING, s[SetupStep.RECEIPT])
         val done = SetupChecklist.states(none.copy(hasReceipt = true), f)
         assertFalse(SetupChecklist.anyMissing(done))

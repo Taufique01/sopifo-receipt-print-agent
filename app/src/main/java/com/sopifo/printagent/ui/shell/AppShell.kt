@@ -217,17 +217,31 @@ fun AppShell(
 
     // Logged in with a shop but this phone isn't the shop's printer yet: connect it, no code.
     val userDisconnected by settings.userDisconnected.collectAsStateWithLifecycle()
+    /** The shop already prints on 3 devices: the list to pick the one to replace (TC-597). */
+    var fullDevices by remember { mutableStateOf<List<DeviceSlot>?>(null) }
     /** One link at a time: the automatic one below or Printers → Connect phone. */
-    suspend fun linkPhone() {
+    suspend fun linkPhone(replaceDeviceId: String? = null) {
         linkState = t.linking
-        val r = WebSession.linkDevice(c)
+        val r = WebSession.linkDevice(c, replaceDeviceId)
         linkState = when (r) {
             WebSession.LinkResult.Linked -> {
                 vm.refreshRegistration()
                 null
             }
+            is WebSession.LinkResult.Full -> {
+                fullDevices = r.devices
+                "${t.linkFailed} · ${t.replaceTitle}"
+            }
             is WebSession.LinkResult.Failed -> "${t.linkFailed} · ${r.message}"
         }
+    }
+    fullDevices?.let { devices ->
+        ReplaceDeviceDialog(
+            t = t,
+            devices = devices,
+            onReplace = { id -> fullDevices = null; scope.launch { linkPhone(id) } },
+            onCancel = { fullDevices = null },
+        )
     }
     LaunchedEffect(shop.slug, registered, userDisconnected) {
         if (shop.slug != null && registered == false && !userDisconnected && linkState == null) linkPhone()
@@ -471,6 +485,9 @@ fun AppShell(
                 onAbout = { showStore = false; overlay = Overlay.ABOUT },
                 onLogOut = {
                     showStore = false
+                    // 2.1.23: a logged-out phone stops printing for the shop and frees its slot
+                    // (of 3); logging in again connects it, printers and all.
+                    if (registered == true) vm.unregister()
                     WebSession.logOut(c)
                     settings.clearShop()
                     views.values.forEach { it.destroy() }
@@ -886,4 +903,44 @@ private fun CopiedBar(offer: CopiedOrder.Offer, t: S, onOrder: () -> Unit, onDis
             IconButton(onClick = onDismiss) { Icon(Icons.Filled.Close, contentDescription = t.dismiss) }
         }
     }
+}
+
+/** "This shop already prints on 3 phones. Replace one?" — the one unused longest picked first. */
+@Composable
+private fun ReplaceDeviceDialog(t: S, devices: List<DeviceSlot>, onReplace: (String) -> Unit, onCancel: () -> Unit) {
+    var picked by remember(devices) { mutableStateOf(DeviceLimit.preselect(devices)?.id) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onCancel,
+        modifier = Modifier.testTag("replace_device"),
+        title = { Text(t.replaceTitle) },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                devices.forEach { d ->
+                    val days = DeviceLimit.daysAgo(d.lastSeenAt)
+                    val used = when {
+                        days == null -> t.neverUsed
+                        days == 0 -> t.lastUsedToday
+                        else -> t.lastUsedDays.format(days)
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clickable { picked = d.id }.padding(vertical = 4.dp).testTag("replace_${d.id}"),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        androidx.compose.material3.RadioButton(selected = picked == d.id, onClick = { picked = d.id })
+                        Column(Modifier.weight(1f)) {
+                            Text((if (d.platform == "windows") "🖥 " else "📱 ") + d.name, fontWeight = FontWeight.Bold)
+                            Text(used, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                    }
+                }
+                Text(t.replaceHint, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.Button(onClick = { picked?.let(onReplace) }, enabled = picked != null, modifier = Modifier.testTag("replace_confirm")) {
+                Text(t.replace, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = { TextButton(onClick = onCancel) { Text(t.cancel) } },
+    )
 }

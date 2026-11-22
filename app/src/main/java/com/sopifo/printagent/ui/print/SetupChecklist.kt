@@ -36,6 +36,12 @@ data class PrinterFacts(
  * answered ❌. Pure, so it is unit-tested.
  */
 object SetupChecklist {
+    /**
+     * The setup steps, in order. 2.1.23: Print → Sopifo from other apps ([SetupStep.SERVICE]) is
+     * no longer one: Android only lets the phone's owner turn it on, so it's a card on Printers.
+     */
+    val STEPS = listOf(SetupStep.LABEL, SetupStep.SIZE, SetupStep.TEST, SetupStep.RECEIPT)
+
     fun states(p: PrinterFacts, f: SetupFlags): Map<SetupStep, StepState> {
         if (f.labelSkipped && !p.hasLabel) {
             // Receipts only: the label steps don't apply; the receipt printer becomes the need.
@@ -44,7 +50,6 @@ object SetupChecklist {
                 SetupStep.SIZE to StepState.SKIPPED,
                 SetupStep.TEST to StepState.SKIPPED,
                 SetupStep.RECEIPT to if (p.hasReceipt) StepState.DONE else StepState.MISSING,
-                SetupStep.SERVICE to StepState.SKIPPED,
             )
         }
         return mapOf(
@@ -52,8 +57,6 @@ object SetupChecklist {
             SetupStep.SIZE to if (p.hasLabel && f.sizeConfirmed) StepState.DONE else StepState.MISSING,
             SetupStep.TEST to if (f.testPrinted && !f.testFailed) StepState.DONE else StepState.MISSING,
             SetupStep.RECEIPT to if (p.hasReceipt) StepState.DONE else StepState.SKIPPED,
-            // Print → Sopifo from other apps is optional: green whether or not it was used yet.
-            SetupStep.SERVICE to StepState.DONE,
         )
     }
 
