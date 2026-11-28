@@ -187,7 +187,20 @@ class QuickPrintViewModel(app: Application) : AndroidViewModel(app) {
                         NewRunItem(ApiRunContent.KIND_QUICK, f.absolutePath, "quick", "${s.mode.title}$page$copyText")
                     }
                 }
-                c.runner.start("Quick print", "quick", s.role, items)
+                val runId = c.runner.start("Quick print", "quick", s.role, items)
+                // 2.1.26 print records: a file shared to Sopifo and printed here counts as Share.
+                val shared = com.sopifo.printagent.ui.shell.SharedFile.item.value
+                    ?.takeIf { (s.mode == QuickMode.IMAGE && it.uri == s.imageUri) || (s.mode == QuickMode.PDF && it.uri == s.pdfUri) }
+                com.sopifo.printagent.runs.PrintRecords.track(
+                    c, runId,
+                    com.sopifo.printagent.runs.PrintRecords.Origin(
+                        source = if (shared != null) com.sopifo.printagent.runs.PrintRecords.SOURCE_SHARE else com.sopifo.printagent.runs.PrintRecords.SOURCE_QUICK,
+                        sourceApp = shared?.sourceApp,
+                        fileType = s.mode.name.lowercase(),
+                        role = s.role,
+                        labelSize = s.labelSize.name.takeIf { s.printerIsLabel },
+                    ),
+                )
                 com.sopifo.printagent.ui.shell.AppSettings.get(getApplication()).countPrints(items.size)
                 _started.value += 1
                 _message.value = "Printing ${items.size}… you can lock the phone"

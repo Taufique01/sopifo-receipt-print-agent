@@ -102,7 +102,17 @@ object SharedAutoPrint {
                 val items = files.mapIndexed { i, f ->
                     NewRunItem(ApiRunContent.KIND_QUICK, f.absolutePath, "quick", if (files.size > 1) "$title · page ${i + 1}" else title)
                 }
-                c.runner.start(title, "quick", choice.role, items)
+                val runId = c.runner.start(title, "quick", choice.role, items)
+                com.sopifo.printagent.runs.PrintRecords.track(
+                    c, runId,
+                    com.sopifo.printagent.runs.PrintRecords.Origin(
+                        source = com.sopifo.printagent.runs.PrintRecords.SOURCE_SHARE,
+                        sourceApp = item.sourceApp,
+                        fileType = if (item.isPdf) "pdf" else "image",
+                        role = choice.role,
+                        labelSize = choice.labelSize.name.takeIf { printer.protocol == PrinterProtocol.TSPL },
+                    ),
+                )
                 settings.countPrints(items.size)
                 AppLog.i(TAG, "Shared file printed at once", "pages" to items.size, "printer" to printer.name)
                 strip.value = strip.value?.copy(phase = Phase.SENT, pages = items.size)

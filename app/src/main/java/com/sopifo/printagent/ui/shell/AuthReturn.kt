@@ -9,6 +9,7 @@ object AuthReturn {
 
 /** A file shared to the app (Share → Sopifo): opens Quick print with it. */
 object SharedFile {
-    data class Item(val uri: android.net.Uri, val isPdf: Boolean)
+    /** [sourceApp]: the app it was shared from (Android's referrer), for the print records (2.1.26). */
+    data class Item(val uri: android.net.Uri, val isPdf: Boolean, val sourceApp: String? = null)
     val item = MutableStateFlow<Item?>(null)
 }

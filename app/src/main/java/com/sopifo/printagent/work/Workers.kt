@@ -225,3 +225,20 @@ class RunReportWorker(context: Context, params: WorkerParameters) : AgentWorker(
     override suspend fun work(): Result =
         if (container.runReporter.reportPending()) Result.success() else Result.retry()
 }
+
+/**
+ * 2.1.26: every 12 hours, online, sends the print records (PrintRecords) to the website. Runs for
+ * guests too (not an AgentWorker: those need a connected phone). Not uploaded → kept for next time.
+ */
+class PrintRecordsWorker(context: Context, params: WorkerParameters) : androidx.work.CoroutineWorker(context, params) {
+    override suspend fun doWork(): Result = try {
+        val c = (applicationContext as SopifoApp).container
+        com.sopifo.printagent.runs.PrintRecords.upload(applicationContext, c)
+        Result.success()
+    } catch (e: CancellationException) {
+        throw e
+    } catch (t: Throwable) {
+        AppLog.w("PrintRecords", "Upload worker failed", t)
+        Result.success()
+    }
+}

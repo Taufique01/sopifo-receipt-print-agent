@@ -169,6 +169,17 @@ class SopifoPrintService : PrintService() {
                     NewRunItem(ApiRunContent.KIND_QUICK, saved.absolutePath, "quick", if (bitmaps.size > 1) "$title · ${i + 1}" else title)
                 }
                 val runId = c.runner.start(title, PrintRunner.SOURCE_OTHER_APPS, PrinterRole.LABEL, items)
+                // 2.1.26: counted for the usage page (Android doesn't say which app printed).
+                com.sopifo.printagent.runs.PrintRecords.track(
+                    c, runId,
+                    com.sopifo.printagent.runs.PrintRecords.Origin(
+                        source = com.sopifo.printagent.runs.PrintRecords.SOURCE_SYSTEM_PRINT,
+                        sourceApp = null,
+                        fileType = "pdf",
+                        role = PrinterRole.LABEL,
+                        labelSize = size.name,
+                    ),
+                )
                 if (total > pages) PrintRefusal.show(this@SopifoPrintService, PrintRefusal.Reason.PAGES_CUT, settings.lang.value, "$pages/$total")
                 // Printer setup step 5 ✓ ("Print with Sopifo" works); this week's print count.
                 settings.updateSetup { it.copy(printServiceUsed = true) }

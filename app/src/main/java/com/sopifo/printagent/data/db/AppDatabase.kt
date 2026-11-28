@@ -18,14 +18,16 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         RecentJobEntity::class,
         PrintRunEntity::class,
         PrintRunItemEntity::class,
+        PrintRecordEntity::class,
     ],
-    version = 7,
+    version = 8,
     exportSchema = true,
     autoMigrations = [
         AutoMigration(from = 1, to = 2), // printer_config.paper_width_mm
         AutoMigration(from = 4, to = 5, spec = AppDatabase.RemoveStickers::class),
         AutoMigration(from = 5, to = 6), // print_runs + print_run_items (the app's own prints)
         AutoMigration(from = 6, to = 7), // printer_config.label_black_mark
+        AutoMigration(from = 7, to = 8), // print_records (2.1.26: usage, uploaded every 12 h)
     ],
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -49,6 +51,7 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun printedJobDao(): PrintedJobDao
     abstract fun recentJobDao(): RecentJobDao
     abstract fun printRunDao(): PrintRunDao
+    abstract fun printRecordDao(): PrintRecordDao
 
     companion object {
         /**

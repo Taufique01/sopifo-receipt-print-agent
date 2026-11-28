@@ -156,3 +156,23 @@ interface PrintRunDao {
     @Query("DELETE FROM print_run_items WHERE run_id NOT IN (SELECT id FROM print_runs)")
     suspend fun deleteOrphanItems()
 }
+
+/** 2.1.26: prints from Share / other apps / Quick print waiting for the 12-hourly upload. */
+@Dao
+interface PrintRecordDao {
+    @Insert(onConflict = OnConflictStrategy.IGNORE)
+    suspend fun insert(record: PrintRecordEntity)
+
+    @Query("SELECT * FROM print_records ORDER BY at LIMIT :limit")
+    suspend fun oldest(limit: Int): List<PrintRecordEntity>
+
+    @Query("DELETE FROM print_records WHERE id IN (:ids)")
+    suspend fun delete(ids: List<String>)
+
+    /** Never more than [keep]: a phone that's offline for months doesn't fill up. */
+    @Query("DELETE FROM print_records WHERE id NOT IN (SELECT id FROM print_records ORDER BY at DESC LIMIT :keep)")
+    suspend fun trim(keep: Int)
+
+    @Query("SELECT COUNT(*) FROM print_records")
+    suspend fun count(): Int
+}

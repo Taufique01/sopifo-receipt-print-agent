@@ -95,7 +95,9 @@ class MainActivity : FragmentActivity() {
         }
         if (shared != null) {
             val type = intent.type ?: contentResolver.getType(shared).orEmpty()
-            val item = SharedFile.Item(shared, isPdf = type.contains("pdf") || shared.toString().endsWith(".pdf", ignoreCase = true))
+            // The app it came from (Chrome, Pathao…), when Android says: counted in the print records.
+            val from = runCatching { referrer }.getOrNull()?.takeIf { it.scheme == "android-app" }?.host?.takeIf { it != packageName }
+            val item = SharedFile.Item(shared, isPdf = type.contains("pdf") || shared.toString().endsWith(".pdf", ignoreCase = true), sourceApp = from)
             // 2.1.20: print at once (the seller said Yes once); else Quick print opens with it.
             val c = (application as com.sopifo.printagent.SopifoApp).container
             val auto = com.sopifo.printagent.ui.shell.AppSettings.get(this).autoPrintShared.value &&

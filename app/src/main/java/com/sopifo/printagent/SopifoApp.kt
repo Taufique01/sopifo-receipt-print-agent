@@ -24,6 +24,8 @@ class SopifoApp : Application() {
         AppLog.i("App", "Process started", "version" to BuildConfig.VERSION_NAME)
         // "App starts" is one of the pending-job recovery triggers.
         container.startAgent("app_start")
+        // 2.1.26: usage records (Share / other apps / Quick print) to the website every 12 h.
+        container.scheduler.ensurePrintRecordsUpload()
         // The app lock closes again whenever the app goes to the background.
         ProcessLifecycleOwner.get().lifecycle.addObserver(object : DefaultLifecycleObserver {
             override fun onStop(owner: LifecycleOwner) = container.appLock.lockNow()

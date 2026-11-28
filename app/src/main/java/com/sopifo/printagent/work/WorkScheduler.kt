@@ -173,6 +173,17 @@ class WorkScheduler(context: Context) : JobReporter {
         wm.enqueueUniqueWork(UNIQUE_RECOVERY, ExistingWorkPolicy.REPLACE, request)
     }
 
+    /**
+     * 2.1.26: print records go to the website every 12 hours when online (guests too). Not tagged
+     * [TAG_AGENT], so disconnecting the phone doesn't stop it.
+     */
+    fun ensurePrintRecordsUpload() = safely("ensurePrintRecordsUpload") {
+        val request = PeriodicWorkRequestBuilder<PrintRecordsWorker>(12, TimeUnit.HOURS)
+            .setConstraints(online)
+            .build()
+        wm.enqueueUniquePeriodicWork(UNIQUE_PRINT_RECORDS, ExistingPeriodicWorkPolicy.KEEP, request)
+    }
+
     fun cancelAll() = safely("cancelAll") { wm.cancelAllWorkByTag(TAG_AGENT); wm.cancelUniqueWork(UNIQUE_WATCHDOG) }
 
     private inline fun safely(op: String, block: () -> Unit) {
@@ -190,6 +201,7 @@ class WorkScheduler(context: Context) : JobReporter {
         const val UNIQUE_PENDING_SYNC = "pending-sync"
         const val UNIQUE_HEARTBEAT = "heartbeat"
         const val UNIQUE_WATCHDOG = "watchdog"
+        const val UNIQUE_PRINT_RECORDS = "print-records"
         const val UNIQUE_FCM_TOKEN = "fcm-token"
         const val UNIQUE_RECOVERY = "crash-recovery"
         const val UNIQUE_RUN_REPORTS = "run-reports"

@@ -157,3 +157,34 @@ data class PrintRunItemEntity(
     val reported: Boolean = false,
     @ColumnInfo(name = "updated_at") val updatedAt: Long,
 )
+
+/**
+ * 2.1.26: one print from Share, Print → Sopifo (other apps) or Quick print, kept until the
+ * 12-hourly upload to the website's usage page (PrintRecords). Facts only, never the file or
+ * its name: customers' names and phones are in them.
+ */
+@Entity(tableName = "print_records", indices = [Index("at")])
+data class PrintRecordEntity(
+    /** Random, sent with the record: the website saves each one once, however often it's sent. */
+    @PrimaryKey val id: String,
+    val at: Long,
+    /** share · system_print · quick */
+    val source: String,
+    /** The app the file came from (Share), e.g. "com.android.chrome"; null when Android doesn't say. */
+    @ColumnInfo(name = "source_app") val sourceApp: String?,
+    /** pdf · image · text */
+    @ColumnInfo(name = "file_type") val fileType: String,
+    val pages: Int,
+    val printed: Int,
+    val failed: Int,
+    /** printed · partly · failed · stopped · unknown */
+    val result: String,
+    val reason: String?,
+    /** label · receipt */
+    val role: String,
+    /** bluetooth · network */
+    @ColumnInfo(name = "printer_type") val printerType: String,
+    @ColumnInfo(name = "printer_model") val printerModel: String?,
+    /** The label size picked, e.g. "S3X2"; null on a receipt roll. */
+    @ColumnInfo(name = "label_size") val labelSize: String?,
+)
