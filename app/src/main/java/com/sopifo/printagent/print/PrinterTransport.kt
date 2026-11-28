@@ -216,12 +216,18 @@ class FilePrinterTransport(private val dir: File) : PrinterTransport {
     }
 }
 
-/** Routes to the virtual printer only when a debug build is configured with its sentinel address. */
+/**
+ * Routes by the printer's address: "tcp:…" to the network printer (2.1.24), the debug build's
+ * sentinel address to the virtual printer, everything else to Bluetooth.
+ */
 class RoutingPrinterTransport(
     private val bluetooth: BluetoothPrinterTransport,
     private val virtual: PrinterTransport?,
+    private val network: PrinterTransport = NetworkPrinterTransport(),
 ) : PrinterTransport {
-    override suspend fun open(printer: PrinterConfigEntity): PrinterConnection =
-        if (virtual != null && printer.macAddress == FilePrinterTransport.VIRTUAL_MAC) virtual.open(printer)
-        else bluetooth.open(printer)
+    override suspend fun open(printer: PrinterConfigEntity): PrinterConnection = when {
+        NetworkPrinter.isNetwork(printer.macAddress) -> network.open(printer)
+        virtual != null && printer.macAddress == FilePrinterTransport.VIRTUAL_MAC -> virtual.open(printer)
+        else -> bluetooth.open(printer)
+    }
 }

@@ -101,7 +101,9 @@ class HeartbeatWorker(context: Context, params: WorkerParameters) : AgentWorker(
             ServiceController.start(applicationContext, "heartbeat")
             val printers = container.printers
             // Battery: reconnect to a printer at most every 30 min here (a print counts as a check).
-            if (container.bluetooth.isBluetoothOn() && container.bluetooth.hasConnectPermission()) printers.probeStale(PROBE_EVERY_MS) else printers.refreshPassive()
+            // A network printer (2.1.24) is checked whether Bluetooth is on or not.
+            val network = container.db.printerConfigDao().getAll().any { com.sopifo.printagent.print.NetworkPrinter.isNetwork(it.macAddress) }
+            if (network || (container.bluetooth.isBluetoothOn() && container.bluetooth.hasConnectPermission())) printers.probeStale(PROBE_EVERY_MS) else printers.refreshPassive()
             val status = printers.status.value
             val logsRequested = container.device.sendHeartbeat(
                 PrinterStatusPayload(

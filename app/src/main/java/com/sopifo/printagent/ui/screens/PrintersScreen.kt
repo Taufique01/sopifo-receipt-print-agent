@@ -62,7 +62,7 @@ fun PrintersScreen(vm: AgentViewModel) {
                     Text("Not configured")
                 } else {
                     StatusRow("Name", config.name)
-                    StatusRow("Bluetooth MAC", config.macAddress)
+                    StatusRow(if (com.sopifo.printagent.print.NetworkPrinter.isNetwork(config.macAddress)) "Network address" else "Bluetooth MAC", config.macAddress)
                     PrinterSettings(config, vm::updatePrinterSettings, onCalibrate = { vm.calibrateLabels(role) })
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

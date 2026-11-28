@@ -233,6 +233,22 @@ class PrintersViewModel(app: Application) : AndroidViewModel(app) {
         c.scope.launch { com.sopifo.printagent.ui.shell.SizeSync.sync(c) }
     }
 
+    /**
+     * 2.1.24: a Wi-Fi / LAN printer by its typed IP ("192.168.1.50", or with ":port"). False when
+     * it isn't an IP; otherwise saved for [role] like a Bluetooth one, then checked (probe).
+     */
+    fun useNetworkPrinter(role: PrinterRole, typed: String): Boolean {
+        val address = com.sopifo.printagent.print.NetworkPrinter.address(typed) ?: return false
+        val host = com.sopifo.printagent.print.NetworkPrinter.hostPort(address)!!.first
+        scanJob?.cancel()
+        viewModelScope.launch {
+            save(role, FoundDevice(name = "Network printer $host", address = address, paired = true, printerLike = true))
+            _chosen.value = role
+            _picker.update { it.copy(role = null, pairingAddress = null) }
+        }
+        return true
+    }
+
     /** Receipts on the label printer too ("Same printer"). */
     fun useLabelPrinterForReceipts(paperMm: Int) {
         viewModelScope.launch {

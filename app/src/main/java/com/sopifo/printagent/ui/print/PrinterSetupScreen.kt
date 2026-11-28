@@ -47,6 +47,9 @@ import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -301,6 +304,45 @@ private fun InlineFinder(vm: PrintersViewModel, t: S, role: PrinterRole, onChose
                 if (hidden > 0 || p.showAll) FilledTonalButton(onClick = vm::toggleShowAll) { Text(if (p.showAll) "▴" else "+$hidden") }
             }
             Text("💡 ${t.pinHint}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+    NetworkPrinterOption(vm, t, role)
+}
+
+/**
+ * 2.1.24: "Network printer (Wi-Fi / LAN)" under the Bluetooth list: type the printer's IP, Use.
+ * Shown even without Bluetooth (permission or radio): a network printer needs neither.
+ */
+@Composable
+private fun NetworkPrinterOption(vm: PrintersViewModel, t: S, role: PrinterRole) {
+    var open by rememberSaveable { mutableStateOf(false) }
+    var ip by rememberSaveable { mutableStateOf("") }
+    var bad by rememberSaveable { mutableStateOf(false) }
+    if (!open) {
+        TextButton(onClick = { open = true }, modifier = Modifier.testTag("network_printer")) { Text("🌐 ${t.networkPrinter}") }
+        return
+    }
+    Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text("🌐 ${t.networkPrinter}", fontWeight = FontWeight.Bold)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedTextField(
+                    value = ip,
+                    onValueChange = { ip = it; bad = false },
+                    label = { Text(t.printerIp) },
+                    placeholder = { Text("192.168.1.50") },
+                    singleLine = true,
+                    isError = bad,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+                    modifier = Modifier.weight(1f).testTag("network_printer_ip"),
+                )
+                Button(onClick = { bad = !vm.useNetworkPrinter(role, ip) }, modifier = Modifier.testTag("network_printer_use")) { Text(t.use, fontWeight = FontWeight.Bold) }
+            }
+            Text(
+                if (bad) t.badIp else t.printerIpHint,
+                style = MaterialTheme.typography.bodySmall,
+                color = if (bad) StatusBad else MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
     }
 }

@@ -312,10 +312,13 @@ class PrinterManager(
     suspend fun refreshPassive() {
         val configured = printerDao.getAll().associateBy { it.role }
         for (role in PrinterRole.entries) {
+            val printer = configured[role]
+            // A network printer (2.1.24) doesn't need Bluetooth or its permission.
+            val bluetooth = printer != null && !NetworkPrinter.isNetwork(printer.macAddress)
             val state = when {
-                configured[role] == null -> PrinterState.NOT_CONFIGURED
-                !environment.hasPermission() -> PrinterState.NO_PERMISSION
-                !environment.isBluetoothOn() -> PrinterState.BLUETOOTH_OFF
+                printer == null -> PrinterState.NOT_CONFIGURED
+                bluetooth && !environment.hasPermission() -> PrinterState.NO_PERMISSION
+                bluetooth && !environment.isBluetoothOn() -> PrinterState.BLUETOOTH_OFF
                 else -> _status.value.getValue(role).let {
                     if (it == PrinterState.NOT_CONFIGURED || it == PrinterState.BLUETOOTH_OFF || it == PrinterState.NO_PERMISSION) PrinterState.DISCONNECTED else it
                 }
@@ -344,7 +347,7 @@ class PrinterManager(
     /** Opens [role]'s printer now and keeps it open, so the next print starts at once. */
     suspend fun warmUp(role: PrinterRole) {
         val printer = printerDao.get(role) ?: return
-        if (!environment.isBluetoothOn() || !environment.hasPermission()) return
+        if (!NetworkPrinter.isNetwork(printer.macAddress) && (!environment.isBluetoothOn() || !environment.hasPermission())) return
         val lock = lockFor(printer)
         // Busy printing: it's connected anyway.
         if (!lock.tryLock()) return
