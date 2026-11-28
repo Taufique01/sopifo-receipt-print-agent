@@ -83,6 +83,8 @@ class PrinterManager(
      * left the phone stuck connecting.
      */
     private suspend fun settle(printer: PrinterConfigEntity) {
+        // A network printer: its transport waits for the last connection's close itself.
+        if (NetworkPrinter.isNetwork(printer.macAddress)) return
         val wait = (lastClosed[printer.macAddress.uppercase()] ?: return) + RECONNECT_GAP_MS - clock()
         if (wait > 0) delay(wait)
     }
@@ -347,7 +349,9 @@ class PrinterManager(
     /** Opens [role]'s printer now and keeps it open, so the next print starts at once. */
     suspend fun warmUp(role: PrinterRole) {
         val printer = printerDao.get(role) ?: return
-        if (!NetworkPrinter.isNetwork(printer.macAddress) && (!environment.isBluetoothOn() || !environment.hasPermission())) return
+        // A network printer is never kept open (2.1.25): see printFast.
+        if (NetworkPrinter.isNetwork(printer.macAddress)) return
+        if (!environment.isBluetoothOn() || !environment.hasPermission()) return
         val lock = lockFor(printer)
         // Busy printing: it's connected anyway.
         if (!lock.tryLock()) return
@@ -365,8 +369,20 @@ class PrinterManager(
     /**
      * Prints [data] over the kept-open link, opening it when needed. When the link had gone stale
      * and nothing reached the printer, it reconnects once and sends again (never after bytes went out).
+     *
+     * A network printer gets a fresh connection per print instead (2.1.25): a printer drops an
+     * idle TCP connection, and the next write still "succeeds" into the phone's buffer with no
+     * error, so the print was lost silently. Connecting over Wi-Fi takes milliseconds anyway.
      */
-    suspend fun printFast(printer: PrinterConfigEntity, data: ByteArray) = lockFor(printer).withLock {
+    suspend fun printFast(printer: PrinterConfigEntity, data: ByteArray) {
+        if (NetworkPrinter.isNetwork(printer.macAddress)) {
+            print(printer, data)
+            return
+        }
+        printFastBluetooth(printer, data)
+    }
+
+    private suspend fun printFastBluetooth(printer: PrinterConfigEntity, data: ByteArray) = lockFor(printer).withLock {
         val first = ensureWarm(printer)
         try {
             first.connection.write(data)

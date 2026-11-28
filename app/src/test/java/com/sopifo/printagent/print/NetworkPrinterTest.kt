@@ -15,6 +15,9 @@ import org.junit.Test
 import java.net.InetAddress
 import java.net.ServerSocket
 import kotlin.concurrent.thread
+import com.sopifo.printagent.data.db.PrinterConfigDao
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.flowOf
 
 /** 2.1.24: a Wi-Fi / LAN printer by its IP (raw TCP, port 9100 unless typed). */
 class NetworkPrinterTest {
@@ -70,5 +73,83 @@ class NetworkPrinterTest {
             assertEquals(PrintFailure.CONNECT_FAILED, e.failure)
             assertTrue(e.message!!.contains("127.0.0.1"))
         }
+    }
+
+    /** 2.1.25: the printer answers (status bytes) while reading; the gentle close still delivers every byte. */
+    @Test fun aPrinterThatTalksBackStillGetsEverything() = runBlocking {
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        var received = ByteArray(0)
+        val reader = thread {
+            server.accept().use {
+                it.getOutputStream().apply { write(byteArrayOf(0x12, 0x00)); flush() }
+                received = it.getInputStream().readBytes()
+            }
+        }
+        val connection = NetworkPrinterTransport().open(printer("tcp:127.0.0.1:${server.localPort}"))
+        val bytes = ByteArray(200_000) { (it % 251).toByte() }
+        connection.write(bytes)
+        connection.close()
+        reader.join(5_000)
+        server.close()
+        assertArrayEquals(bytes, received)
+    }
+
+    /** 2.1.25: prints back to back; each waits for the last connection's close (one connection at a time). */
+    @Test fun twoPrintsInARowBothArrive() = runBlocking {
+        val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+        val received = mutableListOf<String>()
+        val reader = thread { repeat(2) { server.accept().use { received += String(it.getInputStream().readBytes()) } } }
+        val transport = NetworkPrinterTransport()
+        val p = printer("tcp:127.0.0.1:${server.localPort}")
+        for (job in listOf("one", "two")) {
+            val c = transport.open(p)
+            c.write(job.toByteArray())
+            c.close()
+        }
+        reader.join(8_000)
+        server.close()
+        assertEquals(listOf("one", "two"), received)
+    }
+
+    /** 2.1.25: fast printing never keeps a network printer's connection open (a stale one lost prints silently). */
+    @Test fun fastPrintsOpenAFreshConnectionEachTime() = runBlocking {
+        val net = printer("tcp:192.168.1.50:9100")
+        var opens = 0
+        var closes = 0
+        val written = mutableListOf<String>()
+        val dao = object : PrinterConfigDao {
+            override fun observeAll(): Flow<List<PrinterConfigEntity>> = flowOf(listOf(net))
+            override suspend fun getAll() = listOf(net)
+            override suspend fun get(role: PrinterRole) = net.takeIf { it.role == role }
+            override suspend fun upsert(config: PrinterConfigEntity) = Unit
+            override suspend fun delete(role: PrinterRole) = Unit
+        }
+        val transport = object : PrinterTransport {
+            override suspend fun open(printer: PrinterConfigEntity): PrinterConnection {
+                opens++
+                return object : PrinterConnection {
+                    override suspend fun write(data: ByteArray) { written += String(data) }
+                    override fun close() { closes++ }
+                }
+            }
+        }
+        var now = 100_000L
+        val manager = PrinterManager(
+            dao,
+            transport,
+            PrintDataBuilder(),
+            object : PrinterManager.Environment {
+                override fun isBluetoothOn() = false
+                override fun hasPermission() = false
+            },
+            clock = { now },
+        )
+        manager.warmUp(PrinterRole.LABEL)
+        assertEquals(0, opens)
+        manager.printFast(net, "a".toByteArray())
+        manager.printFast(net, "b".toByteArray())
+        assertEquals(2, opens)
+        assertEquals(2, closes)
+        assertEquals(listOf("a", "b"), written)
     }
 }

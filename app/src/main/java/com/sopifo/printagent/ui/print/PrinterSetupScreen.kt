@@ -19,6 +19,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.imePadding
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.ime
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.runtime.snapshotFlow
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -168,7 +177,9 @@ fun PrinterSetupScreen(
                 HelpIcon(page = "Printer setup: ${current?.name ?: "checklist"}")
             }
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding(),
+                // imePadding before the scroll: the keyboard shrinks the scroll area (edge-to-edge
+                // doesn't resize it), so a focused field (network printer IP) can scroll above it.
+                Modifier.fillMaxSize().imePadding().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp).navigationBarsPadding(),
                 verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
                 when {
@@ -318,11 +329,24 @@ private fun NetworkPrinterOption(vm: PrintersViewModel, t: S, role: PrinterRole)
     var open by rememberSaveable { mutableStateOf(false) }
     var ip by rememberSaveable { mutableStateOf("") }
     var bad by rememberSaveable { mutableStateOf(false) }
+    var focused by remember { mutableStateOf(false) }
+    val card = remember { BringIntoViewRequester() }
+    val density = LocalDensity.current
+    val ime = WindowInsets.ime
+    // While typing the IP, keep the whole card (field, Use, hint) above the keyboard; follows the
+    // keyboard as it slides up (the last size wins).
+    LaunchedEffect(focused) {
+        if (!focused) return@LaunchedEffect
+        snapshotFlow { ime.getBottom(density) }.collectLatest {
+            kotlinx.coroutines.delay(80)
+            card.bringIntoView()
+        }
+    }
     if (!open) {
         TextButton(onClick = { open = true }, modifier = Modifier.testTag("network_printer")) { Text("🌐 ${t.networkPrinter}") }
         return
     }
-    Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth()) {
+    Surface(shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant), modifier = Modifier.fillMaxWidth().bringIntoViewRequester(card)) {
         Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             Text("🌐 ${t.networkPrinter}", fontWeight = FontWeight.Bold)
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -334,7 +358,7 @@ private fun NetworkPrinterOption(vm: PrintersViewModel, t: S, role: PrinterRole)
                     singleLine = true,
                     isError = bad,
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
-                    modifier = Modifier.weight(1f).testTag("network_printer_ip"),
+                    modifier = Modifier.weight(1f).onFocusChanged { focused = it.isFocused }.testTag("network_printer_ip"),
                 )
                 Button(onClick = { bad = !vm.useNetworkPrinter(role, ip) }, modifier = Modifier.testTag("network_printer_use")) { Text(t.use, fontWeight = FontWeight.Bold) }
             }
